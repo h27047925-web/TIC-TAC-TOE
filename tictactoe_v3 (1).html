@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Крестики-Нолики</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0d1a;
+    --panel: #13132b;
+    --border: #2a2a5a;
+    --x-color: #ff4d6d;
+    --o-color: #4dc9ff;
+    --win-color: #ffd700;
+    --text: #e0e0ff;
+    --dim: #666699;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  *:focus { outline: none; }
+  * { -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Nunito', sans-serif;
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 30% 60%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 50% 10%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 70% 80%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 85% 35%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 20% 85%, rgba(255,255,255,0.2) 0%, transparent 100%),
+      radial-gradient(1px 1px at 60% 45%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 92% 55%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(2px 2px at 45% 70%, rgba(77,201,255,0.3) 0%, transparent 100%),
+      radial-gradient(2px 2px at 75% 15%, rgba(255,77,109,0.3) 0%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Confetti canvas ── */
+  #confetti-canvas {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* ── Main container ── */
+  .container {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    animation: fadeIn 0.6s ease-out;
+    padding: 10px;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  h1 {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(11px, 2.2vw, 18px);
+    letter-spacing: 2px;
+    text-align: center;
+    background: linear-gradient(90deg, var(--x-color), var(--o-color));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 12px rgba(77,201,255,0.4));
+  }
+
+  /* ── Top controls row ── */
+  .top-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .mode-selector {
+    display: flex;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px;
+  }
+
+  .mode-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6.5px;
+    padding: 7px 11px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    background: transparent;
+    color: var(--dim);
+    transition: all 0.2s;
+  }
+  .mode-btn.active { background: var(--bg); color: var(--text); border-color: var(--border); }
+  .mode-btn:hover:not(.active) { color: var(--text); }
+
+  /* ── Difficulty ── */
+  .difficulty-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    transition: opacity 0.3s, max-height 0.3s;
+  }
+  .difficulty-row.hidden { opacity: 0; pointer-events: none; height: 0; overflow: hidden; margin: 0; }
+
+  .diff-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6.5px;
+    color: var(--dim);
+  }
+
+  .diff-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 13px;
+    padding: 5px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    background: transparent;
+    color: var(--dim);
+    transition: all 0.2s;
+  }
+  .diff-btn.active.baby   { border-color: #a0ffb0; box-shadow: 0 0 8px rgba(160,255,176,0.3); }
+  .diff-btn.active.easy   { border-color: #4dff88; box-shadow: 0 0 8px rgba(77,255,136,0.3); }
+  .diff-btn.active.medium { border-color: var(--win-color); box-shadow: 0 0 8px rgba(255,215,0,0.3); }
+  .diff-btn.active.hard   { border-color: var(--x-color); box-shadow: 0 0 8px rgba(255,77,109,0.3); }
+  .diff-btn.active.insane { border-color: #cc44ff; box-shadow: 0 0 10px rgba(204,68,255,0.5); }
+
+  .diff-legend {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 5.5px;
+    color: var(--dim);
+    text-align: center;
+    transition: opacity 0.3s;
+  }
+  .diff-legend.hidden { opacity: 0; pointer-events: none; height: 0; overflow: hidden; margin: 0; }
+
+  /* ── AI Speech bubble ── */
+  .ai-bubble {
+    background: var(--panel);
+    border: 1px solid var(--o-color);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6.5px;
+    color: var(--o-color);
+    text-align: center;
+    max-width: 340px;
+    min-height: 28px;
+    transition: opacity 0.4s;
+    position: relative;
+    box-shadow: 0 0 10px rgba(77,201,255,0.12);
+  }
+  .ai-bubble.hidden { opacity: 0; pointer-events: none; height: 0; padding: 0; border: none; min-height: 0; overflow: hidden; }
+  .ai-bubble::before {
+    content: '🤖 ';
+  }
+
+  /* ── Score ── */
+  .scoreboard {
+    display: flex;
+    gap: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 20px;
+    box-shadow: 0 0 20px rgba(77,201,255,0.08);
+  }
+  .score-item { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 44px; }
+  .score-label { font-family: 'Press Start 2P', monospace; font-size: 6.5px; color: var(--dim); }
+  .score-label.x { color: var(--x-color); }
+  .score-label.o { color: var(--o-color); }
+  .score-value { font-family: 'Press Start 2P', monospace; font-size: 16px; }
+  .score-value.x { color: var(--x-color); text-shadow: 0 0 8px var(--x-color); }
+  .score-value.o { color: var(--o-color); text-shadow: 0 0 8px var(--o-color); }
+  .score-value.d { color: var(--dim); }
+  .score-divider { width: 1px; background: var(--border); align-self: stretch; }
+
+  /* ── Timer ── */
+  .timer-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+  }
+  .timer-bar-wrap {
+    width: 160px;
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .timer-bar {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--o-color);
+    transition: width 0.1s linear, background 0.3s;
+  }
+  .timer-num { color: var(--text); min-width: 24px; text-align: right; }
+  .timer-num.urgent { color: var(--x-color); animation: timerPulse 0.4s infinite alternate; }
+  @keyframes timerPulse { from { opacity: 1; } to { opacity: 0.4; } }
+
+  /* ── Status ── */
+  .status {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(6.5px, 1.6vw, 9.5px);
+    text-align: center;
+    min-height: 28px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    transition: all 0.3s ease;
+    color: var(--text);
+  }
+  .status.win { color: var(--win-color); border-color: var(--win-color); animation: pulse 0.8s ease-in-out infinite alternate; }
+  .status.draw { color: var(--dim); }
+  .status.ai-thinking { color: var(--o-color); border-color: var(--o-color); }
+  .status.timeout { color: var(--x-color); border-color: var(--x-color); }
+
+  @keyframes pulse {
+    from { box-shadow: 0 0 8px rgba(255,215,0,0.2); }
+    to   { box-shadow: 0 0 24px rgba(255,215,0,0.5); }
+  }
+
+  /* ── Board ── */
+  .board {
+    display: grid;
+    gap: 6px;
+    padding: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+    transition: all 0.3s;
+  }
+  .board.grid3 { grid-template-columns: repeat(3, 1fr); }
+  .board.grid5 { grid-template-columns: repeat(5, 1fr); }
+
+  .cell {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-family: 'Press Start 2P', monospace;
+    transition: background 0.15s, transform 0.1s, box-shadow 0.2s;
+    user-select: none;
+  }
+  .board.grid3 .cell { width: clamp(76px, 17vw, 104px); height: clamp(76px, 17vw, 104px); font-size: clamp(24px, 6.5vw, 38px); }
+  .board.grid5 .cell { width: clamp(52px, 11vw, 72px); height: clamp(52px, 11vw, 72px); font-size: clamp(16px, 4vw, 26px); }
+
+  .cell:hover:not(.taken):not(.blocked) {
+    background: #1a1a35;
+    transform: scale(1.05);
+    box-shadow: 0 4px 14px rgba(77,201,255,0.15);
+  }
+  .cell.taken, .cell.blocked { cursor: default; }
+  .cell.x-cell { color: var(--x-color); text-shadow: 0 0 10px var(--x-color); animation: popIn 0.2s cubic-bezier(0.34,1.56,0.64,1); }
+  .cell.o-cell { color: var(--o-color); text-shadow: 0 0 10px var(--o-color); animation: popIn 0.2s cubic-bezier(0.34,1.56,0.64,1); }
+  .cell.win-cell { background: rgba(255,215,0,0.08); border-color: var(--win-color); box-shadow: 0 0 16px rgba(255,215,0,0.3); }
+
+  @keyframes popIn {
+    from { transform: scale(0.4); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+  }
+
+  /* ── Thinking dots ── */
+  .thinking-dots span { animation: blink 1s infinite; font-family: monospace; }
+  .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%,80%,100% { opacity:0; } 40% { opacity:1; } }
+
+  /* ── Turn indicator ── */
+  .turn-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7.5px;
+    color: var(--dim);
+  }
+  .turn-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); transition: all 0.3s; }
+  .turn-dot.x-turn { background: var(--x-color); box-shadow: 0 0 8px var(--x-color); }
+  .turn-dot.o-turn { background: var(--o-color); box-shadow: 0 0 8px var(--o-color); }
+
+  /* ── Sound toggle ── */
+  .sound-toggle {
+    position: fixed;
+    top: 12px; right: 12px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--dim);
+    cursor: pointer;
+    transition: all 0.2s;
+    z-index: 10;
+  }
+  .sound-toggle.on { color: var(--o-color); border-color: var(--o-color); }
+
+  /* ── Hint highlight ── */
+  .cell.hint-cell {
+    background: rgba(77,255,136,0.12);
+    border-color: #4dff88;
+    box-shadow: 0 0 16px rgba(77,255,136,0.4);
+    animation: hintPulse 0.6s ease-in-out infinite alternate;
+  }
+  @keyframes hintPulse {
+    from { box-shadow: 0 0 8px rgba(77,255,136,0.3); }
+    to   { box-shadow: 0 0 22px rgba(77,255,136,0.7); }
+  }
+
+  /* ── Stats panel ── */
+  .stats-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 18px;
+    width: 100%;
+    max-width: 360px;
+    transition: all 0.3s;
+  }
+  .stats-panel.hidden { display: none; }
+  .stats-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--dim);
+    text-align: center;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stat-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+  .stat-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 5.5px;
+    color: var(--dim);
+    text-align: center;
+  }
+  .stat-value {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .stat-value.good { color: #4dff88; }
+  .stat-value.bad  { color: var(--x-color); }
+  .stat-value.mid  { color: var(--win-color); }
+
+  /* winrate bar */
+  .winrate-wrap {
+    grid-column: span 2;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .winrate-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 5.5px;
+    color: var(--dim);
+    margin-bottom: 6px;
+    text-align: center;
+  }
+  .winrate-bar-wrap {
+    width: 100%;
+    height: 10px;
+    background: var(--border);
+    border-radius: 5px;
+    overflow: hidden;
+    position: relative;
+  }
+  .winrate-bar-x {
+    height: 100%;
+    background: var(--x-color);
+    border-radius: 5px 0 0 5px;
+    transition: width 0.5s ease;
+    float: left;
+  }
+  .winrate-bar-o {
+    height: 100%;
+    background: var(--o-color);
+    border-radius: 0 5px 5px 0;
+    transition: width 0.5s ease;
+    float: left;
+  }
+  .winrate-nums {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+  }
+  .winrate-nums span {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 5.5px;
+  }
+  .winrate-nums .wx { color: var(--x-color); }
+  .winrate-nums .wo { color: var(--o-color); }
+  .winrate-nums .wd { color: var(--dim); }
+
+  /* ── Chat panel ── */
+  .chat-panel {
+    width: 100%;
+    max-width: 360px;
+    background: var(--panel);
+    border: 1px solid var(--o-color);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 0 20px rgba(77,201,255,0.1);
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-panel.hidden { display: none; }
+
+  .chat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    background: rgba(77,201,255,0.06);
+    border-bottom: 1px solid var(--border);
+  }
+  .chat-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--o-color);
+  }
+  .chat-status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #4dff88;
+    box-shadow: 0 0 6px #4dff88;
+    animation: dotBlink 2s infinite;
+  }
+  @keyframes dotBlink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .chat-messages {
+    height: 160px;
+    overflow-y: auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    scroll-behavior: smooth;
+  }
+  .chat-messages::-webkit-scrollbar { width: 4px; }
+  .chat-messages::-webkit-scrollbar-track { background: transparent; }
+  .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .chat-msg {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    animation: msgIn 0.25s ease-out;
+  }
+  @keyframes msgIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+
+  .chat-msg.user { align-items: flex-end; }
+  .chat-msg.ai   { align-items: flex-start; }
+
+  .chat-bubble {
+    max-width: 80%;
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-family: 'Nunito', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.4;
+    word-break: break-word;
+  }
+  .chat-msg.user .chat-bubble {
+    background: rgba(255,77,109,0.15);
+    border: 1px solid rgba(255,77,109,0.3);
+    color: var(--text);
+    border-bottom-right-radius: 3px;
+  }
+  .chat-msg.ai .chat-bubble {
+    background: rgba(77,201,255,0.1);
+    border: 1px solid rgba(77,201,255,0.25);
+    color: var(--o-color);
+    border-bottom-left-radius: 3px;
+  }
+  .chat-sender {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 5.5px;
+    color: var(--dim);
+    padding: 0 4px;
+  }
+
+  .chat-typing {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 12px 6px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6px;
+    color: var(--dim);
+    min-height: 20px;
+  }
+  .typing-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--o-color);
+    animation: typingBounce 1s infinite;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.15s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes typingBounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-4px)} }
+
+  .chat-input-row {
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+    background: rgba(0,0,0,0.2);
+  }
+  .chat-input {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-family: 'Nunito', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    transition: border-color 0.2s;
+  }
+  .chat-input:focus { border-color: var(--o-color); }
+  .chat-input::placeholder { color: var(--dim); }
+  .chat-send {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    padding: 7px 12px;
+    background: var(--o-color);
+    color: var(--bg);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .chat-send:hover { box-shadow: 0 0 12px rgba(77,201,255,0.5); transform: scale(1.05); }
+
+  /* ── Buttons row ── */
+  .buttons { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+  .btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7.5px;
+    padding: 9px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+  .btn-restart { background: transparent; color: var(--o-color); border: 1px solid var(--o-color); }
+  .btn-restart:hover { background: var(--o-color); color: var(--bg); box-shadow: 0 0 14px rgba(77,201,255,0.4); }
+  .btn-reset { background: transparent; color: var(--dim); border: 1px solid var(--border); }
+  .btn-reset:hover { color: var(--x-color); border-color: var(--x-color); }
+  .btn-hint { background: transparent; color: #4dff88; border: 1px solid #4dff88; }
+  .btn-hint:hover { background: #4dff88; color: var(--bg); box-shadow: 0 0 14px rgba(77,255,136,0.4); }
+  .btn-hint:disabled { color: var(--dim); border-color: var(--border); cursor: default; }
+  .btn-chat { background: transparent; color: var(--o-color); border: 1px solid var(--o-color); }
+  .btn-chat:hover { background: var(--o-color); color: var(--bg); }
+  .btn-chat.active { background: var(--o-color); color: var(--bg); }
+</style>
+</head>
+<body>
+<canvas id="confetti-canvas"></canvas>
+<button class="sound-toggle on" id="soundBtn" onclick="toggleSound()">🔊</button>
+
+<div class="container">
+  <h1>КРЕСТИКИ-НОЛИКИ</h1>
+
+  <!-- Mode + board size -->
+  <div class="top-row">
+    <div class="mode-selector">
+      <button class="mode-btn active" onclick="setMode('pvp')">👥 2 ИГРОКА</button>
+      <button class="mode-btn" onclick="setMode('ai')">🤖 VS ИИ</button>
+    </div>
+    <div class="mode-selector">
+      <button class="mode-btn active" id="btn3x3" onclick="setBoardSize(3)">3×3</button>
+      <button class="mode-btn" id="btn5x5" onclick="setBoardSize(5)">5×5</button>
+    </div>
+  </div>
+
+  <!-- Difficulty -->
+  <div class="difficulty-row hidden" id="diffRow">
+    <span class="diff-label">СЛОЖНОСТЬ:</span>
+    <button class="diff-btn baby active" onclick="setDiff('baby')" title="Малыш">👶</button>
+    <button class="diff-btn easy" onclick="setDiff('easy')" title="Лёгкий">🟢</button>
+    <button class="diff-btn medium" onclick="setDiff('medium')" title="Средний">🟡</button>
+    <button class="diff-btn hard" onclick="setDiff('hard')" title="Сложный">🔴</button>
+    <button class="diff-btn insane" onclick="setDiff('insane')" title="Безумный">💀</button>
+  </div>
+  <div class="diff-legend hidden" id="diffLegend">👶 МАЛЫШ · 🟢 ЛЁГКИЙ · 🟡 СРЕДНИЙ · 🔴 СЛОЖНЫЙ · 💀 БЕЗУМНЫЙ</div>
+
+  <!-- AI speech bubble -->
+  <div class="ai-bubble hidden" id="aiBubble">Готов к игре!</div>
+
+  <!-- Score -->
+  <div class="scoreboard">
+    <div class="score-item">
+      <span class="score-label x" id="label1">ИГРОК X</span>
+      <span class="score-value x" id="scoreX">0</span>
+    </div>
+    <div class="score-divider"></div>
+    <div class="score-item">
+      <span class="score-label">НИЧЬЯ</span>
+      <span class="score-value d" id="scoreDraw">0</span>
+    </div>
+    <div class="score-divider"></div>
+    <div class="score-item">
+      <span class="score-label o" id="label2">ИГРОК O</span>
+      <span class="score-value o" id="scoreO">0</span>
+    </div>
+  </div>
+
+  <!-- Timer -->
+  <div class="timer-row" id="timerRow">
+    <span style="font-size:7px;color:var(--dim);font-family:'Press Start 2P',monospace">⏱</span>
+    <div class="timer-bar-wrap">
+      <div class="timer-bar" id="timerBar"></div>
+    </div>
+    <span class="timer-num" id="timerNum">10</span>
+  </div>
+
+  <div class="status" id="status">Ход игрока X</div>
+
+  <div class="board grid3" id="board"></div>
+
+  <div class="turn-indicator">
+    <div class="turn-dot x-turn" id="turnDot"></div>
+    <span id="turnText">Ходит X</span>
+  </div>
+
+  <div class="buttons">
+    <button class="btn btn-hint" id="hintBtn" onclick="showHint()">💡 НАМЁК</button>
+    <button class="btn btn-restart" onclick="restartGame()">▶ НОВАЯ</button>
+    <button class="btn btn-reset" onclick="resetScore()">↺ СБРОС</button>
+    <button class="btn btn-stats" id="statsToggleBtn" onclick="toggleStats()">📊</button>
+    <button class="btn btn-chat" id="chatToggleBtn" onclick="toggleChat()">💬 ЧАТ</button>
+  </div>
+
+  <!-- Chat panel -->
+  <div class="chat-panel hidden" id="chatPanel">
+    <div class="chat-header">
+      <span class="chat-title">🤖 ЧАТ С ИИ</span>
+      <div style="display:flex;align-items:center;gap:6px">
+        <span style="font-family:'Press Start 2P',monospace;font-size:5.5px;color:#4dff88">ОНЛАЙН</span>
+        <div class="chat-status-dot"></div>
+      </div>
+    </div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-typing hidden" id="chatTyping">
+      <div class="typing-dot"></div>
+      <div class="typing-dot"></div>
+      <div class="typing-dot"></div>
+      <span style="margin-left:4px">ИИ печатает...</span>
+    </div>
+    <div class="chat-input-row">
+      <input class="chat-input" id="chatInput" type="text" placeholder="Напиши что-нибудь..." maxlength="120" onkeydown="if(event.key==='Enter')sendChat()">
+      <button class="chat-send" onclick="sendChat()">➤</button>
+    </div>
+  </div>
+
+  <!-- Stats panel -->
+  <div class="stats-panel hidden" id="statsPanel">
+    <div class="stats-title">📊 СТАТИСТИКА</div>
+    <div class="stats-grid">
+      <div class="stat-item">
+        <span class="stat-label">ВСЕГО ИГР</span>
+        <span class="stat-value" id="statTotal">0</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">СРЕДНЕЕ ХОДОВ</span>
+        <span class="stat-value mid" id="statAvgMoves">—</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">ЛУЧШИЙ РЕЗУЛЬТАТ X</span>
+        <span class="stat-value good" id="statBestX">—</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">ЛУЧШИЙ РЕЗУЛЬТАТ O</span>
+        <span class="stat-value" style="color:var(--o-color)" id="statBestO">—</span>
+      </div>
+      <div class="winrate-wrap">
+        <div class="winrate-label">ВИНРЕЙТ ИГРОКОВ</div>
+        <div class="winrate-bar-wrap">
+          <div class="winrate-bar-x" id="wrBarX" style="width:0%"></div>
+          <div class="winrate-bar-o" id="wrBarO" style="width:0%"></div>
+        </div>
+        <div class="winrate-nums">
+          <span class="wx" id="wrNumX">X: 0%</span>
+          <span class="wd" id="wrNumD">Н: 0%</span>
+          <span class="wo" id="wrNumO">O: 0%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  AUDIO
+// ══════════════════════════════════════════════
+let audioCtx = null, soundOn = true;
+function getCtx() { if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+function playTone(freq, type, dur, vol=0.3, d=0) {
+  if (!soundOn) return;
+  try {
+    const ctx=getCtx(), osc=ctx.createOscillator(), g=ctx.createGain();
+    osc.connect(g); g.connect(ctx.destination);
+    osc.type=type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime+d);
+    g.gain.setValueAtTime(vol, ctx.currentTime+d);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+d+dur);
+    osc.start(ctx.currentTime+d); osc.stop(ctx.currentTime+d+dur);
+  } catch(e){}
+}
+function soundMove(isX) { playTone(isX?440:330,'square',0.08,0.15); playTone(isX?660:495,'square',0.06,0.08,0.06); }
+function soundWin() { [523,659,784,1047].forEach((f,i)=>playTone(f,'square',0.18,0.2,i*0.1)); }
+function soundDraw() { playTone(300,'sawtooth',0.3,0.15); playTone(250,'sawtooth',0.3,0.12,0.15); }
+function soundClick() { playTone(800,'square',0.04,0.1); }
+function soundTimeout() { playTone(200,'sawtooth',0.4,0.2); playTone(150,'sawtooth',0.3,0.15,0.2); }
+function toggleSound() {
+  soundOn=!soundOn;
+  const b=document.getElementById('soundBtn');
+  b.textContent=soundOn?'🔊':'🔇';
+  b.className='sound-toggle'+(soundOn?' on':'');
+  if(soundOn) soundClick();
+}
+
+// ══════════════════════════════════════════════
+//  CONFETTI
+// ══════════════════════════════════════════════
+const canvas = document.getElementById('confetti-canvas');
+const ctx2 = canvas.getContext('2d');
+let particles = [];
+let confettiRunning = false;
+
+function resizeCanvas() { canvas.width=window.innerWidth; canvas.height=window.innerHeight; }
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+function launchConfetti() {
+  particles = [];
+  const colors = ['#ff4d6d','#4dc9ff','#ffd700','#cc44ff','#4dff88','#ffffff'];
+  for (let i=0; i<160; i++) {
+    particles.push({
+      x: Math.random()*canvas.width,
+      y: -10,
+      w: Math.random()*10+4,
+      h: Math.random()*6+3,
+      color: colors[Math.floor(Math.random()*colors.length)],
+      rot: Math.random()*360,
+      vx: (Math.random()-0.5)*6,
+      vy: Math.random()*4+2,
+      vr: (Math.random()-0.5)*8,
+      alpha: 1
+    });
+  }
+  confettiRunning = true;
+  animateConfetti();
+}
+
+function animateConfetti() {
+  if (!confettiRunning) return;
+  ctx2.clearRect(0,0,canvas.width,canvas.height);
+  let alive = false;
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+    if (p.y > canvas.height*0.7) p.alpha -= 0.02;
+    if (p.alpha > 0) { alive = true; }
+    ctx2.save();
+    ctx2.globalAlpha = Math.max(0, p.alpha);
+    ctx2.translate(p.x, p.y);
+    ctx2.rotate(p.rot*Math.PI/180);
+    ctx2.fillStyle = p.color;
+    ctx2.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+    ctx2.restore();
+  });
+  if (alive) requestAnimationFrame(animateConfetti);
+  else { confettiRunning=false; ctx2.clearRect(0,0,canvas.width,canvas.height); }
+}
+
+// ══════════════════════════════════════════════
+//  AI COMMENTS
+// ══════════════════════════════════════════════
+const AI_PHRASES = {
+  thinking:  ['Дай подумаю...','Просчитываю варианты...','Хм, интересно...','Сейчас придумаю кое-что...','Анализирую поле...'],
+  goodMove:  ['Неплохой ход!','Ты играешь неплохо...','О, не ожидал!','Уважаю.','Интересная стратегия.'],
+  badMove:   ['Ха! Ты сделал ошибку 😈','Вот это зря...','Я этого и ждал!','Слабовато.','Серьёзно? 😏'],
+  winning:   ['Я тебя поймал 😈','Ничего личного!','Конец близко...','Сопротивляться бесполезно.','Шах и мат... ой, не та игра 😄'],
+  losing:    ['Везёт тебе...','Не думай, что это постоянно!','Случайность!','Ладно, ты молодец.','Это ещё не конец!'],
+  draw:      ['Ничья? Принимаю.','Достойный соперник.','В следующий раз я выиграю!','Ты неплохо защищался.'],
+  start:     ['Начинаем! Удачи... она тебе понадобится 😏','Ты готов проиграть? 😄','Посмотрим на что ты способен.','Я уже знаю твой следующий ход 🧠'],
+};
+
+function aiSay(category) {
+  const phrases = AI_PHRASES[category];
+  const text = phrases[Math.floor(Math.random()*phrases.length)];
+  const bubble = document.getElementById('aiBubble');
+  bubble.classList.remove('hidden');
+  bubble.style.opacity = '0';
+  bubble.textContent = text;
+  bubble.style.transition = 'opacity 0.3s';
+  setTimeout(() => bubble.style.opacity = '1', 10);
+}
+
+// ══════════════════════════════════════════════
+//  GAME STATE
+// ══════════════════════════════════════════════
+let boardSize = 3;
+let winLen = 3;
+let totalCells = 9;
+let board = [];
+let current = 'X';
+let gameOver = false;
+let scores = { X:0, O:0, D:0 };
+let mode = 'pvp';
+let difficulty = 'baby';
+let aiThinking = false;
+let moveCount = 0;
+let hintUsed = false;
+
+// Stats
+let stats = {
+  totalGames: 0,
+  totalMoves: 0,
+  bestMovesX: null, // fewest moves to win as X
+  bestMovesO: null,
+};
+let statsVisible = false;
+
+// Timer
+let timerInterval = null;
+let timeLeft = 10;
+const TIMER_MAX = 10;
+
+const statusEl   = document.getElementById('status');
+const turnDot    = document.getElementById('turnDot');
+const turnText   = document.getElementById('turnText');
+const boardEl    = document.getElementById('board');
+const timerBar   = document.getElementById('timerBar');
+const timerNum   = document.getElementById('timerNum');
+
+// ── Build board ──
+function buildBoard() {
+  boardEl.innerHTML = '';
+  boardEl.className = `board grid${boardSize}`;
+  board = Array(totalCells).fill(null);
+  moveCount = 0;
+  hintUsed = false;
+  const hintBtn = document.getElementById('hintBtn');
+  if (hintBtn) hintBtn.disabled = false;
+  for (let i=0; i<totalCells; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.dataset.index = i;
+    cell.addEventListener('click', handleClick);
+    boardEl.appendChild(cell);
+  }
+}
+
+function getCells() { return boardEl.querySelectorAll('.cell'); }
+
+// ── Mode / Size / Difficulty ──
+function setMode(m) {
+  mode = m;
+  soundClick();
+  document.querySelectorAll('.mode-btn').forEach((b,i) => {
+    if (i < 2) b.classList.toggle('active', (i===0&&m==='pvp')||(i===1&&m==='ai'));
+  });
+  const diffRow = document.getElementById('diffRow');
+  const diffLeg  = document.getElementById('diffLegend');
+  const bubble   = document.getElementById('aiBubble');
+  diffRow.classList.toggle('hidden', m!=='ai');
+  diffLeg.classList.toggle('hidden', m!=='ai');
+  bubble.classList.toggle('hidden', m!=='ai');
+  document.getElementById('label2').textContent = m==='ai'?'ИИ':'ИГРОК O';
+  if (m==='ai') aiSay('start');
+  restartGame();
+}
+
+function setBoardSize(s) {
+  boardSize = s;
+  totalCells = s*s;
+  winLen = s===3 ? 3 : 4;
+  soundClick();
+  document.getElementById('btn3x3').classList.toggle('active', s===3);
+  document.getElementById('btn5x5').classList.toggle('active', s===5);
+  restartGame();
+}
+
+function setDiff(d) {
+  difficulty = d;
+  soundClick();
+  document.querySelectorAll('.diff-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelector(`.diff-btn.${d}`).classList.add('active');
+  restartGame();
+}
+
+// ── Timer ──
+function startTimer() {
+  stopTimer();
+  timeLeft = TIMER_MAX;
+  updateTimerUI();
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    updateTimerUI();
+    if (timeLeft <= 0) {
+      stopTimer();
+      handleTimeout();
+    }
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+}
+
+function updateTimerUI() {
+  const pct = (timeLeft / TIMER_MAX) * 100;
+  timerBar.style.width = pct + '%';
+  timerNum.textContent = timeLeft;
+  const urgent = timeLeft <= 3;
+  timerBar.style.background = urgent ? 'var(--x-color)' : timeLeft <= 6 ? 'var(--win-color)' : 'var(--o-color)';
+  timerNum.className = 'timer-num' + (urgent ? ' urgent' : '');
+}
+
+function handleTimeout() {
+  if (gameOver) return;
+  soundTimeout();
+  const loser = current;
+  const winner = current === 'X' ? 'O' : 'X';
+  statusEl.textContent = `⏱ Время вышло! ${loser} пропускает ход.`;
+  statusEl.className = 'status timeout';
+  gameOver = false;
+  current = winner;
+  setTimeout(() => {
+    statusEl.className = 'status';
+    updateTurn();
+    if (mode === 'ai' && current === 'O' && !gameOver) triggerAI();
+    else if (!gameOver) startTimer();
+  }, 1500);
+}
+
+// ── Click handler ──
+function handleClick(e) {
+  if (gameOver || aiThinking) return;
+  if (mode === 'ai' && current === 'O') return;
+  const idx = +e.target.dataset.index;
+  if (board[idx]) return;
+  stopTimer();
+  makeMove(idx, current);
+  if (!gameOver && mode === 'ai' && current === 'O') triggerAI();
+  else if (!gameOver) startTimer();
+}
+
+// ── Make move ──
+function makeMove(idx, player) {
+  board[idx] = player;
+  moveCount++;
+  const cells = getCells();
+  const cell = cells[idx];
+  cell.textContent = player;
+  cell.classList.add('taken', player==='X'?'x-cell':'o-cell');
+  soundMove(player==='X');
+
+  // AI comments on player's move
+  if (mode==='ai' && player==='X') {
+    const winnable = findWinningMove('O');
+    if (winnable !== null) aiSay('goodMove');
+    else if (Math.random() < 0.35) aiSay('badMove');
+  }
+
+  const winLine = checkWin();
+  if (winLine) {
+    winLine.forEach(i => cells[i].classList.add('win-cell'));
+    stopTimer();
+    const isAIWin = mode==='ai' && player==='O';
+    const isPlayerWin = mode==='ai' && player==='X';
+    statusEl.textContent = isAIWin ? '🤖 ИИ победил!' : `🏆 Победил игрок ${player}!`;
+    statusEl.className = 'status win';
+    scores[player]++;
+    updateScore();
+    recordGameResult(player);
+    gameOver = true;
+    blockAll();
+    soundWin();
+    launchConfetti();
+    turnDot.className = 'turn-dot';
+    turnText.textContent = '— Игра окончена —';
+    if (mode==='ai') { isAIWin ? aiSay('winning') : aiSay('losing'); }
+  } else if (board.every(Boolean)) {
+    stopTimer();
+    statusEl.textContent = 'Ничья! Хорошая игра.';
+    statusEl.className = 'status draw';
+    scores.D++;
+    updateScore();
+    recordGameResult(null);
+    gameOver = true;
+    soundDraw();
+    turnDot.className = 'turn-dot';
+    turnText.textContent = '— Ничья —';
+    if (mode==='ai') aiSay('draw');
+  } else {
+    current = player==='X'?'O':'X';
+    updateTurn();
+  }
+}
+
+function blockAll() { getCells().forEach(c=>c.classList.add('blocked')); }
+
+// ══════════════════════════════════════════════
+//  AI LOGIC
+// ══════════════════════════════════════════════
+function triggerAI() {
+  aiThinking = true;
+  blockAll();
+  const delays = { baby:300, easy:450, medium:650, hard:900, insane:1200 };
+  statusEl.innerHTML = '🤖 ИИ думает<span class="thinking-dots"><span>.</span><span>.</span><span>.</span></span>';
+  statusEl.className = 'status ai-thinking';
+  if (Math.random() < 0.5) aiSay('thinking');
+
+  setTimeout(() => {
+    getCells().forEach(c => { if (!board[+c.dataset.index]) c.classList.remove('blocked'); });
+    const move = getAIMove();
+    aiThinking = false;
+    makeMove(move, 'O');
+    if (!gameOver) startTimer();
+  }, delays[difficulty]||500);
+}
+
+function getAIMove() {
+  if (difficulty==='baby')   return aiBaby();
+  if (difficulty==='easy')   return aiEasy();
+  if (difficulty==='medium') return aiMedium();
+  if (difficulty==='hard')   return aiHard();
+  return aiInsane();
+}
+
+function aiBaby() {
+  const empty = emptySquares();
+  return empty[Math.floor(Math.random()*empty.length)];
+}
+
+function aiEasy() {
+  const empty = emptySquares();
+  if (Math.random()<0.5) return empty[Math.floor(Math.random()*empty.length)];
+  return aiMedium();
+}
+
+function aiMedium() {
+  let m = findWinningMove('O') ?? findWinningMove('X');
+  if (m!==null) return m;
+  const empty = emptySquares();
+  return empty[Math.floor(Math.random()*empty.length)];
+}
+
+function aiHard() {
+  // Win/block, then prefer center/corners
+  let m = findWinningMove('O') ?? findWinningMove('X');
+  if (m!==null) return m;
+  const center = Math.floor(totalCells/2);
+  if (!board[center]) return center;
+  const corners = [0, boardSize-1, boardSize*(boardSize-1), totalCells-1];
+  const freeCorner = corners.filter(c=>!board[c]);
+  if (freeCorner.length) return freeCorner[Math.floor(Math.random()*freeCorner.length)];
+  const empty = emptySquares();
+  return empty[Math.floor(Math.random()*empty.length)];
+}
+
+function aiInsane() {
+  if (boardSize===3) return minimax3(board, 'O').index;
+  return aiHard(); // minimax too slow for 5x5
+}
+
+function emptySquares() { return board.map((v,i)=>v?null:i).filter(v=>v!==null); }
+
+function findWinningMove(player) {
+  const empty = emptySquares();
+  for (const idx of empty) {
+    board[idx] = player;
+    if (checkWin()) { board[idx]=null; return idx; }
+    board[idx] = null;
+  }
+  return null;
+}
+
+// Minimax for 3x3 only
+function minimax3(b, player) {
+  const win = checkBoardWin3(b);
+  if (win==='O') return {score:10};
+  if (win==='X') return {score:-10};
+  const empty = b.map((v,i)=>v?null:i).filter(v=>v!==null);
+  if (!empty.length) return {score:0};
+  let best = player==='O'?{score:-Infinity}:{score:Infinity};
+  for (const idx of empty) {
+    b[idx]=player;
+    const res = minimax3(b, player==='O'?'X':'O');
+    b[idx]=null;
+    res.index=idx;
+    if (player==='O'){ if(res.score>best.score) best=res; }
+    else             { if(res.score<best.score) best=res; }
+  }
+  return best;
+}
+
+function checkBoardWin3(b) {
+  const W=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  for (const [a,c,d] of W) if(b[a]&&b[a]===b[c]&&b[a]===b[d]) return b[a];
+  return null;
+}
+
+// ══════════════════════════════════════════════
+//  WIN CHECK (supports any board size + winLen)
+// ══════════════════════════════════════════════
+function checkWin() {
+  const s = boardSize, wl = winLen;
+  const lines = [];
+  // rows
+  for (let r=0;r<s;r++) for(let c=0;c<=s-wl;c++) {
+    const line=[]; for(let k=0;k<wl;k++) line.push(r*s+c+k); lines.push(line);
+  }
+  // cols
+  for (let c=0;c<s;c++) for(let r=0;r<=s-wl;r++) {
+    const line=[]; for(let k=0;k<wl;k++) line.push((r+k)*s+c); lines.push(line);
+  }
+  // diag \
+  for (let r=0;r<=s-wl;r++) for(let c=0;c<=s-wl;c++) {
+    const line=[]; for(let k=0;k<wl;k++) line.push((r+k)*s+(c+k)); lines.push(line);
+  }
+  // diag /
+  for (let r=0;r<=s-wl;r++) for(let c=wl-1;c<s;c++) {
+    const line=[]; for(let k=0;k<wl;k++) line.push((r+k)*s+(c-k)); lines.push(line);
+  }
+  for (const line of lines) {
+    const vals = line.map(i=>board[i]);
+    if (vals[0] && vals.every(v=>v===vals[0])) return line;
+  }
+  return null;
+}
+
+// ══════════════════════════════════════════════
+//  HINT
+// ══════════════════════════════════════════════
+function showHint() {
+  if (gameOver || aiThinking) return;
+  if (mode === 'ai' && current === 'O') return;
+  soundClick();
+
+  // Clear previous hint
+  getCells().forEach(c => c.classList.remove('hint-cell'));
+
+  // Find best move for current player
+  let hintIdx = null;
+  // Win immediately?
+  hintIdx = findWinningMove(current);
+  // Block opponent?
+  if (hintIdx === null) hintIdx = findWinningMove(current === 'X' ? 'O' : 'X');
+  // Center?
+  if (hintIdx === null) {
+    const center = Math.floor(totalCells / 2);
+    if (!board[center]) hintIdx = center;
+  }
+  // Corner?
+  if (hintIdx === null) {
+    const corners = [0, boardSize-1, boardSize*(boardSize-1), totalCells-1];
+    const free = corners.filter(c => !board[c]);
+    if (free.length) hintIdx = free[0];
+  }
+  // Any empty
+  if (hintIdx === null) {
+    const empty = emptySquares();
+    if (empty.length) hintIdx = empty[0];
+  }
+
+  if (hintIdx !== null) {
+    getCells()[hintIdx].classList.add('hint-cell');
+    // Remove hint after 2s
+    setTimeout(() => {
+      if (getCells()[hintIdx]) getCells()[hintIdx].classList.remove('hint-cell');
+    }, 2000);
+  }
+
+  // Disable after 3 uses per game
+  hintUsed++;
+  if (hintUsed >= 3) {
+    const btn = document.getElementById('hintBtn');
+    btn.disabled = true;
+    btn.textContent = '💡 —';
+  }
+}
+
+// ══════════════════════════════════════════════
+//  STATS
+// ══════════════════════════════════════════════
+function recordGameResult(winner) {
+  stats.totalGames++;
+  stats.totalMoves += moveCount;
+  if (winner === 'X') {
+    if (stats.bestMovesX === null || moveCount < stats.bestMovesX) stats.bestMovesX = moveCount;
+  }
+  if (winner === 'O') {
+    if (stats.bestMovesO === null || moveCount < stats.bestMovesO) stats.bestMovesO = moveCount;
+  }
+  if (statsVisible) renderStats();
+}
+
+function renderStats() {
+  const total = stats.totalGames;
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statAvgMoves').textContent = total ? Math.round(stats.totalMoves / total) : '—';
+  document.getElementById('statBestX').textContent = stats.bestMovesX !== null ? stats.bestMovesX + ' ХОД' : '—';
+  document.getElementById('statBestO').textContent = stats.bestMovesO !== null ? stats.bestMovesO + ' ХОД' : '—';
+
+  const xPct = total ? Math.round((scores.X / total) * 100) : 0;
+  const oPct = total ? Math.round((scores.O / total) * 100) : 0;
+  const dPct = total ? 100 - xPct - oPct : 0;
+  document.getElementById('wrBarX').style.width = xPct + '%';
+  document.getElementById('wrBarO').style.width = oPct + '%';
+  document.getElementById('wrNumX').textContent = 'X: ' + xPct + '%';
+  document.getElementById('wrNumO').textContent = 'O: ' + oPct + '%';
+  document.getElementById('wrNumD').textContent = 'Н: ' + Math.max(0,dPct) + '%';
+}
+
+function toggleStats() {
+  statsVisible = !statsVisible;
+  const panel = document.getElementById('statsPanel');
+  const btn = document.getElementById('statsToggleBtn');
+  panel.classList.toggle('hidden', !statsVisible);
+  btn.classList.toggle('active', statsVisible);
+  if (statsVisible) { soundClick(); renderStats(); }
+  else soundClick();
+}
+
+// ══════════════════════════════════════════════
+//  UI HELPERS
+// ══════════════════════════════════════════════
+function updateTurn() {
+  if (mode==='ai'&&current==='O') {
+    statusEl.textContent='🤖 Ход ИИ...';
+    statusEl.className='status';
+    turnDot.className='turn-dot o-turn';
+    turnText.textContent='Ходит ИИ';
+  } else {
+    statusEl.textContent=`Ход игрока ${current}`;
+    statusEl.className='status';
+    turnDot.className=`turn-dot ${current==='X'?'x-turn':'o-turn'}`;
+    turnText.textContent=`Ходит ${current}`;
+  }
+}
+
+function updateScore() {
+  document.getElementById('scoreX').textContent=scores.X;
+  document.getElementById('scoreO').textContent=scores.O;
+  document.getElementById('scoreDraw').textContent=scores.D;
+}
+
+function restartGame() {
+  soundClick();
+  stopTimer();
+  current='X'; gameOver=false; aiThinking=false;
+  buildBoard();
+  updateTurn();
+  startTimer();
+  if (mode==='ai') {
+    const b=document.getElementById('aiBubble');
+    b.classList.remove('hidden');
+    aiSay('start');
+  }
+}
+
+function resetScore() {
+  soundClick();
+  scores={X:0,O:0,D:0};
+  stats={totalGames:0,totalMoves:0,bestMovesX:null,bestMovesO:null};
+  updateScore();
+  if (statsVisible) renderStats();
+  restartGame();
+}
+
+// ══════════════════════════════════════════════
+//  CHAT WITH AI
+// ══════════════════════════════════════════════
+let chatVisible = false;
+let chatHistory = [];
+let chatInitialized = false;
+
+function toggleChat() {
+  chatVisible = !chatVisible;
+  const panel = document.getElementById('chatPanel');
+  const btn = document.getElementById('chatToggleBtn');
+  panel.classList.toggle('hidden', !chatVisible);
+  btn.classList.toggle('active', chatVisible);
+  soundClick();
+  if (chatVisible && !chatInitialized) {
+    chatInitialized = true;
+    addChatMsg('ai', 'Привет! Я твой соперник по крестикам-ноликам 😈 Можем поболтать пока играем. Спрашивай что угодно!');
+  }
+  if (chatVisible) {
+    setTimeout(() => document.getElementById('chatInput').focus(), 100);
+  }
+}
+
+function addChatMsg(role, text) {
+  const msgs = document.getElementById('chatMessages');
+  const wrap = document.createElement('div');
+  wrap.className = `chat-msg ${role}`;
+  const sender = document.createElement('div');
+  sender.className = 'chat-sender';
+  sender.textContent = role === 'user' ? 'ТЫ' : '🤖 ИИ';
+  const bubble = document.createElement('div');
+  bubble.className = 'chat-bubble';
+  bubble.textContent = text;
+  wrap.appendChild(sender);
+  wrap.appendChild(bubble);
+  msgs.appendChild(wrap);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function setTyping(on) {
+  document.getElementById('chatTyping').classList.toggle('hidden', !on);
+  const msgs = document.getElementById('chatMessages');
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+async function sendChat() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  soundClick();
+
+  addChatMsg('user', text);
+  chatHistory.push({ role: 'user', content: text });
+  setTyping(true);
+
+  // Build context about current game state
+  const gameCtx = `Контекст игры: режим=${mode}, размер поля=${boardSize}x${boardSize}, текущий ход=${current}, игра завершена=${gameOver}, счёт X=${scores.X} O=${scores.O} ничьи=${scores.D}.`;
+
+  const systemPrompt = `Ты — дерзкий, остроумный ИИ-противник в игре крестики-нолики. Отвечай на русском языке. Ты самоуверен, иногда подшучиваешь над игроком, но в целом дружелюбен. Используй короткие живые ответы (1-3 предложения). Иногда упоминай игру. ${gameCtx}`;
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: systemPrompt,
+        messages: chatHistory.slice(-12),
+      })
+    });
+    const data = await response.json();
+    const reply = data.content?.map(b => b.text || '').join('') || 'Хм, что-то пошло не так...';
+    chatHistory.push({ role: 'assistant', content: reply });
+    setTyping(false);
+    addChatMsg('ai', reply);
+  } catch(e) {
+    setTyping(false);
+    addChatMsg('ai', 'Упс, потерял связь... но в игре я тебя всё равно обыграю 😏');
+  }
+}
+
+// ── Init ──
+buildBoard();
+startTimer();
+</script>
+</body>
+</html>
